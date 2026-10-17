@@ -322,9 +322,14 @@ describe('stream integration through the real adapter', () => {
       expect(tools[0]!.type).toBe('namespace');
       expect(tools[0]!.name).toBe('dsh');
       expect(tools[0]!.tools[0]!.type).toBe('function');
-      // The route rejects explicit system items; none may appear on the wire.
-      const input = payload.input as { role?: string }[];
+      // The normalized system prompt must reach the wire as a `developer`
+      // item — the shape a compatible responses module emits and planPayload
+      // preserves — never as a `system` item the route would reject.
+      const input = payload.input as { role?: string; content?: unknown }[];
       expect(input.some((item) => item.role === 'system')).toBe(false);
+      const developer = input.filter((item) => item.role === 'developer');
+      expect(developer).toHaveLength(1);
+      expect(developer[0]!.content).toBe('be terse');
       expect(input.some((item) => item.role === 'user')).toBe(true);
     } finally {
       await h.manager.close();
