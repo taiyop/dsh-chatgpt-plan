@@ -8,6 +8,7 @@
 
 import { readFile } from 'node:fs/promises';
 
+import { satisfies } from 'semver';
 import { describe, expect, it } from 'vitest';
 
 const PI_AI = '@earendil-works/pi-ai';
@@ -21,11 +22,13 @@ interface DependencySections {
 
 interface Manifest extends DependencySections {
   version: string;
+  engines: { dsh: string };
 }
 
 interface LockPackage extends DependencySections {
   version?: string;
   dev?: boolean;
+  engines?: { dsh?: string };
 }
 
 interface Lockfile {
@@ -38,6 +41,42 @@ async function readRootJson<T>(name: string): Promise<T> {
 }
 
 describe('packaged dependency contract', () => {
+  const supportedDshVersions = ['0.2.1-alpha.4', '0.2.1-rc.2'];
+  const dshPeers = ['@deepseek-ai/dsh-llm', '@deepseek-ai/dsh-llm-pi-ai'];
+
+  it.each(supportedDshVersions)('admits DSH %s through engines and peer checks', async (version) => {
+    const manifest = await readRootJson<Manifest>('package.json');
+    // DSH uses includePrerelease when evaluating its plugin compatibility gate.
+    expect(satisfies(version, manifest.engines.dsh, { includePrerelease: true })).toBe(true);
+    for (const peer of dshPeers) {
+      expect(satisfies(version, manifest.peerDependencies?.[peer] ?? '', { includePrerelease: true })).toBe(true);
+    }
+  });
+
+  it.each(['0.2.1-alpha.3', '0.2.1-rc.1', '0.2.1-rc.3', '0.2.1', '0.2.2', '0.3.0'])(
+    'does not claim unverified DSH %s compatibility', async (version) => {
+      const manifest = await readRootJson<Manifest>('package.json');
+      for (const range of [manifest.engines.dsh, ...dshPeers.map((peer) => manifest.peerDependencies?.[peer] ?? '')]) {
+        expect(satisfies(version, range, { includePrerelease: true })).toBe(false);
+      }
+    },
+  );
+
+  it('locks development checks to rc.2 and preserves the packaged compatibility range', async () => {
+    const manifest = await readRootJson<Manifest>('package.json');
+    const lock = await readRootJson<Lockfile>('package-lock.json');
+    const root = lock.packages[''];
+    expect(root?.engines?.dsh).toBe(manifest.engines.dsh);
+    for (const dependency of [...dshPeers, '@deepseek-ai/dsh-attachment']) {
+      expect(manifest.devDependencies?.[dependency]).toBe('0.2.1-rc.2');
+      expect(root?.devDependencies?.[dependency]).toBe('0.2.1-rc.2');
+      expect(lock.packages[`node_modules/${dependency}`]?.version).toBe('0.2.1-rc.2');
+    }
+    for (const peer of dshPeers) {
+      expect(root?.peerDependencies?.[peer]).toBe(manifest.peerDependencies?.[peer]);
+    }
+  });
+
   it('declares pi-ai as an exact production dependency, never peer or dev', async () => {
     const manifest = await readRootJson<Manifest>('package.json');
     // Exact pin: the plugin code is built and verified against this ABI.
