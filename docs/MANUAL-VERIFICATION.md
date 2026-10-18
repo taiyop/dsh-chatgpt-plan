@@ -1,16 +1,27 @@
 # Manual verification — real ChatGPT account
 
 The automated suite is **mock-only**: every OAuth, JWKS, token, catalog, and
-Responses endpoint is doubled, the OS keyring is mocked, and the LLM service
-is a recording stub in the Loader test. Before publishing or upgrading the
-`engines.dsh` range, run this checklist against a real account on a scratch
-profile. Do not use a daily-driver profile.
+Responses endpoint is doubled and no real OS keyring is used. Loader tests
+cover both a recording LLM stub and the real DSH LLM registry. Before
+publishing a release with a changed `engines.dsh` declaration, run this
+checklist against a real account on a scratch profile. Do not use a
+daily-driver profile.
+
+The declared range is the exact union `0.2.1-alpha.4 || 0.2.1-rc.2`.
+The rc.2 verification covers compatibility, Cordis Loader composition, and
+mock SSE streaming, **not** a real account. Run this checklist on rc.2 (the
+current baseline) before release, and on alpha.4 as well if alpha.4
+compatibility is still claimed. Neither version has a recorded real-account
+verification result here.
 
 ## Prerequisites
 
 - Node.js >= 22.19, npm.
-- A DeepSeek Harness `0.2.1-alpha.4` install with the `dsh` CLI on PATH (the
-  desktop app's bundled CLI works too).
+- A DeepSeek Harness `0.2.1-rc.2` install with the `dsh` CLI on PATH (the
+  desktop app's bundled CLI works too). The published npm rc.2 package and the
+  CLI's `engines.dsh` check reject a bare `0.2.1-alpha.4` (exact mismatch) but
+  accept the `0.2.1-alpha.4 || 0.2.1-rc.2` union; an install or upgrade that
+  keeps the old exact pin will be refused at boot.
 - A ChatGPT account eligible for OpenAI's current plan-integration program.
 
 ## Checklist
@@ -25,13 +36,14 @@ profile. Do not use a daily-driver profile.
    ```
 
    Expected: all steps exit 0; `npm pack --dry-run` lists only `dist/`,
-   `client.js`, `cordis.patch.yml`, `README.md`, `LICENSE`, `SECURITY.md`,
-   `THIRD_PARTY_NOTICES.md`, `package.json`.
+   `client.js`, `cordis.patch.yml`, `README.md`, `README.ja.md`, `LICENSE`,
+   `SECURITY.md`, `THIRD_PARTY_NOTICES.md`, `package.json`.
 
 2. **Install into a scratch profile**
 
    ```sh
-   dsh plugin --profile verify-chatgpt add dsh-chatgpt-plan-<version>.tgz
+   dsh plugin --profile verify-chatgpt add ./dsh-chatgpt-plan-<version>.tgz \
+     --allow-build '!@google/genai' --allow-build '!protobufjs'
    ```
 
    Expected: the profile's `package.json` gains the dependency and lists
@@ -39,6 +51,12 @@ profile. Do not use a daily-driver profile.
    profile's `node_modules`. If the profile does not exist yet, create it
    with the `add` command or let `dsh --profile verify-chatgpt` initialize
    it once, quit, then install.
+
+   The build decisions above explicitly **deny**, not execute, pi-ai's unused
+   Google-provider dependency scripts. Without them, the tested rc.2 CLI's
+   bundled pnpm 12.11.2 stopped with `ERR_PNPM_IGNORED_BUILDS`. After a failed
+   install, a successful retry may not add an already-present dependency to
+   `dsh.profile.bundles`; check and manually add `dsh-chatgpt-plan` if absent.
 
 3. **Launch the profile**
 
@@ -132,6 +150,9 @@ profile. Do not use a daily-driver profile.
 
 - Keep the scratch profile. If a later alpha bumps the wire format, repeat
   the checklist on it instead of mutating a profile you care about.
+- The current baseline is `0.2.1-rc.2`. If alpha.4 compatibility is still
+  claimed, run the full checklist on a `0.2.1-alpha.4` install too — the two
+  versions share the `engines.dsh` union but are separate real-account runs.
 - Any deviation — a stalled plugin entry, an empty catalog after consent, a
   401 loop, a hanging stream — is a release blocker; capture the management
   page's notice text and the DSH logs before filing.

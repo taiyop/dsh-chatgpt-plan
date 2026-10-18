@@ -19,13 +19,20 @@ imports other apps' credential files (Codex, Pi, or anything else).
 | Component | Version / requirement |
 | --- | --- |
 | Node.js | **>= 22.19** (must support `AbortSignal.any`) |
-| DeepSeek Harness | **0.2.1-alpha.4** (the `@deepseek-ai/dsh-llm*` peer set) |
+| DeepSeek Harness | **0.2.1-alpha.4** or **0.2.1-rc.2** (only these exact versions) |
 | ChatGPT account | A plan eligible for OpenAI's current app-integration program, with plan use granted during sign-in |
 | Platform | macOS / Linux; the file vault refuses to run on Windows until ACL protection exists (fail-closed) |
 
 Model availability and limits are whatever OpenAI returns for the signed-in
 account — the plugin never infers paid status from email or token metadata.
 Recheck compatibility after upgrading DSH.
+
+`0.2.1-rc.2` has been exercised for **compatibility, Cordis Loader
+composition, and mock SSE streaming only** — a real-account OAuth sign-in and
+inference run on rc.2 has **not** been confirmed. The pre-release real-account
+checklist (`docs/MANUAL-VERIFICATION.md`) therefore still applies before any
+release. Retaining alpha.4 in the compatibility declaration does not imply
+that real-account inference has been validated on it either.
 
 ## Install
 
@@ -42,6 +49,13 @@ dsh plugin --profile <profile> add dsh-chatgpt-plan-<version>.tgz
 installs it under the profile's `node_modules`. The bundle's
 `cordis.patch.yml` then inserts the `chatgpt-plan` entry, which the Cordis
 Loader resolves by bare package name at boot.
+
+On rc.2, pnpm may stop with `ERR_PNPM_IGNORED_BUILDS` for pi-ai's unused
+Google-provider dependencies. To explicitly deny those build scripts, add
+`--allow-build '!@google/genai' --allow-build '!protobufjs'` to the install
+command. If an earlier attempt failed, a successful retry may leave the
+package installed but absent from `dsh.profile.bundles`; check that list and
+add `dsh-chatgpt-plan` manually if missing (see below).
 
 Equivalent manual edit (when not using `dsh plugin`): in the profile's
 `package.json`, add `"dsh-chatgpt-plan": "<version-or-file-spec>"` to
@@ -143,7 +157,8 @@ The suite covers the OAuth state machine (PKCE, state/nonce, JWKS negatives,
 refresh rotation, revocation), the vault (locking, permissions, backends),
 management-server request gates, adapter payload enforcement, real pi-ai
 streaming over a local SSE server, and a real Cordis Loader composition that
-boots the packaged plugin from a scratch profile.
+boots the packaged plugin from a scratch profile, including registration,
+refresh, and disposal against the real DSH LLM registry.
 
 **All automated tests are mock-only**: OAuth/JWKS/token endpoints, the
 Responses SSE stream, and the OS keyring are doubled. No test talks to a real

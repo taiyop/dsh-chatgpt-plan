@@ -11,11 +11,13 @@
 | 項目 | バージョン / 要件 |
 | --- | --- |
 | Node.js | **>= 22.19** (`AbortSignal.any` のサポートが必須) |
-| DeepSeek Harness | **0.2.1-alpha.4** (`@deepseek-ai/dsh-llm*` ピア依存関係) |
+| DeepSeek Harness | **0.2.1-alpha.4** または **0.2.1-rc.2**（この2バージョンのみ） |
 | ChatGPT アカウント | OpenAI の現在のアプリ連携プログラム対象プランであり、サインイン時にプラン利用の認可が付与されていること |
 | プラットフォーム | macOS / Linux（Windows は適切な ACL 保護が実装されるまで、安全のためフェイルクローズ設計により動作を拒否します） |
 
 利用可能なモデルや利用制限は、サインインしたアカウントに対して OpenAI から返される内容に準じます。プラグインがメールアドレスやトークンのメタデータから有料ステータスを推測することはありません。DSH をアップグレードした際は互換性を再確認してください。
+
+`0.2.1-rc.2` では、**互換性チェック、Cordis Loader 構成、モック SSE ストリーミング**を検証しています。実アカウントによる OAuth サインインおよび推論は**未確認**です。リリース前には `docs/MANUAL-VERIFICATION.md` の実アカウント検証が必要です。alpha.4 の対応宣言を維持していることも、実アカウントでの推論が検証済みであることを意味しません。
 
 ## インストール
 
@@ -26,6 +28,8 @@ dsh plugin --profile <profile> add dsh-chatgpt-plan-<version>.tgz
 ```
 
 `dsh plugin add` を実行すると、プロファイルの `package.json` の `dependencies` にパッケージが記録され、`dsh.profile.bundles` に `dsh-chatgpt-plan` が追加され、プロファイル配下の `node_modules` にインストールされます。その後、バンドル内の `cordis.patch.yml` によって `chatgpt-plan` エントリが挿入され、起動時に Cordis Loader がパッケージ名から解決します。
+
+rc.2 では、pi-ai が依存する未使用の Google プロバイダー関連パッケージに対して pnpm が `ERR_PNPM_IGNORED_BUILDS` を返す場合があります。これらのビルドスクリプトを明示的に拒否するには、インストールコマンドに `--allow-build '!@google/genai' --allow-build '!protobufjs'` を追加します。一度失敗した後の再実行では、成功しても `dsh.profile.bundles` への登録が抜ける場合があります。一覧に `dsh-chatgpt-plan` がなければ、次の手動編集手順で追加してください。
 
 手動で設定する場合（`dsh plugin` を使用しない場合）: プロファイルの `package.json` を開き、`dependencies` に `"dsh-chatgpt-plan": "<version-or-file-spec>"` を、`dsh.profile.bundles` に `"dsh-chatgpt-plan"` を追加した上で、プロファイルディレクトリ内でパッケージマネージャー（npm 等）を実行してください。
 
